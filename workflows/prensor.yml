@@ -1,0 +1,33 @@
+name: Sensore presenza FabLab
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency: presenza
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leggi stato e aggiorna CSV
+        run: |
+          JSON=$(curl -fsS https://fablabimperia.org/sensore_presenza/status.json)
+          STATO=$(echo "$JSON" | jq -r .stato)
+          TS=$(echo "$JSON" | jq -r .timestamp)
+          ORA_SENSORE=$(TZ=Europe/Rome date -d @"$TS" '+%Y-%m-%d %H:%M')
+          ORA_LETTURA=$(TZ=Europe/Rome date '+%Y-%m-%d %H:%M')
+          [ -f storico.csv ] || echo "lettura,aggiornamento_sensore,stato" > storico.csv
+          echo "$ORA_LETTURA,$ORA_SENSORE,$STATO" >> storico.csv
+
+      - name: Salva storico
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add storico.csv
+          git commit -m "Lettura $(date -u +%FT%TZ)"
+          git push
